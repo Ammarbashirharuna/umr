@@ -1,0 +1,228 @@
+@import "tailwindcss";
+
+:root {
+  --brand-black: #000000;
+  --brand-ink: #0a0d0b;
+  --brand-panel: #101411;
+  --brand-white: #ffffff;
+  --brand-green: #22b53a;
+  --brand-lime: #6be37f;
+}
+
+@theme inline {
+  --color-brand-black: var(--brand-black);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-panel: var(--brand-panel);
+  --color-brand-white: var(--brand-white);
+  --color-brand-green: var(--brand-green);
+  --color-brand-lime: var(--brand-lime);
+  --font-sans: var(--font-montserrat);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--brand-black);
+  color: var(--brand-white);
+  font-family: var(--font-montserrat), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--brand-green);
+  color: var(--brand-black);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: 3px;
+}
+
+/* ---------- Shared decorative helpers ---------- */
+
+/* Faint technical grid used behind sections */
+.bg-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+/* Soft green glow */
+.glow-green {
+  background: radial-gradient(
+    closest-side,
+    rgb(34 181 58 / 0.35),
+    rgb(34 181 58 / 0.08) 60%,
+    transparent
+  );
+}
+
+/* Ghosted display text (soft gradient fill) */
+.text-outline {
+  color: transparent;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.02));
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+/* Card with a green edge that lights up on hover */
+.card-glow {
+  position: relative;
+  isolation: isolate;
+}
+.card-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    140deg,
+    rgb(34 181 58 / 0.9),
+    rgb(255 255 255 / 0.06) 40%,
+    rgb(255 255 255 / 0.06) 70%,
+    rgb(34 181 58 / 0.5)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.card-glow:hover::before,
+.card-glow:focus-within::before {
+  opacity: 1;
+}
+
+/* ---------- Animations ---------- */
+
+@keyframes fade-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes draw-arc {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.arrow-head {
+  opacity: 0;
+  animation: fade-in 0.4s ease-out 2s forwards;
+}
+
+.animate-fade-up {
+  animation: fade-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.delay-1 { animation-delay: 0.1s; }
+.delay-2 { animation-delay: 0.25s; }
+.delay-3 { animation-delay: 0.4s; }
+.delay-4 { animation-delay: 0.55s; }
+.delay-5 { animation-delay: 0.7s; }
+
+.draw-arc {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-arc 1.8s ease-out 0.5s forwards;
+}
+
+.animate-marquee {
+  animation: marquee 40s linear infinite;
+}
+
+.pulse-ring {
+  animation: pulse-ring 2.2s ease-out infinite;
+}
+
+/* Scroll reveal (class added by <Reveal /> once JS runs) */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Process line that draws itself when revealed */
+.reveal .process-line {
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s;
+}
+.reveal.is-visible .process-line {
+  transform: scaleX(1);
+}
+
+/* FAQ accordion */
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] .faq-icon {
+  transform: rotate(45deg);
+  color: var(--brand-green);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-fade-up,
+  .draw-arc,
+  .arrow-head,
+  .animate-marquee,
+  .pulse-ring {
+    animation: none;
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  .reveal,
+  .reveal .process-line {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
