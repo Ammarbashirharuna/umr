@@ -1,8 +1,8 @@
 import { whatsappLink } from "@/lib/contact";
 
 /** Floating WhatsApp button. Hidden until a number is set in src/lib/site.ts. */
-export default function WhatsAppButton() {
-  const href = whatsappLink();
+export default function WhatsAppButton({ label, message }: { label: string; message: string }) {
+  const href = whatsappLink(message);
   if (!href) return null;
 
   return (
@@ -10,8 +10,8 @@ export default function WhatsAppButton() {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Chat with us on WhatsApp"
-      className="group fixed bottom-5 right-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-brand-green text-brand-black shadow-[0_10px_40px_-8px_rgba(34,181,58,0.7)] transition hover:scale-105 sm:bottom-8 sm:right-8"
+      aria-label={label}
+      className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] end-5 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-brand-green text-brand-black shadow-[0_10px_40px_-8px_rgba(34,181,58,0.7)] transition hover:scale-105 active:scale-95 sm:bottom-[calc(2rem+env(safe-area-inset-bottom))] sm:end-8"
     >
       <span className="pulse-ring absolute inset-0 rounded-full border-2 border-brand-green" aria-hidden="true" />
       <svg viewBox="0 0 24 24" className="h-7 w-7" fill="currentColor" aria-hidden="true">

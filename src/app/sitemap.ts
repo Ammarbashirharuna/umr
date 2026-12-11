@@ -1,10 +1,20 @@
 import type { MetadataRoute } from "next";
-import { navLinks, siteConfig } from "@/lib/site";
+import { locales } from "@/i18n/config";
+import { siteConfig } from "@/lib/site";
+
+const pages = ["", "/about", "/services", "/contact"];
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  return navLinks.map((link) => ({
-    url: `${siteConfig.url}${link.href === "/" ? "" : link.href}`,
-    changeFrequency: "monthly",
-    priority: link.href === "/" ? 1 : 0.8,
-  }));
+  return pages.flatMap((page) =>
+    locales.map((lang) => ({
+      url: `${siteConfig.url}/${lang}${page}`,
+      changeFrequency: "monthly" as const,
+      priority: page === "" ? 1 : 0.8,
+      alternates: {
+        languages: Object.fromEntries(
+          locales.map((l) => [l === "zh" ? "zh-Hans" : l, `${siteConfig.url}/${l}${page}`]),
+        ),
+      },
+    })),
+  );
 }

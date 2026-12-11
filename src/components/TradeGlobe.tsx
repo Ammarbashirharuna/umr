@@ -13,7 +13,6 @@ type LatLng = { lat: number; lng: number };
 type Vec3 = [number, number, number];
 
 const DEG = Math.PI / 180;
-const DOTS = 1800;
 const TILT = 18 * DEG; // view latitude, shows more of the northern hemisphere
 
 function toVec({ lat, lng }: LatLng): Vec3 {
@@ -47,6 +46,12 @@ function project(lat: number, lng: number, centerLng: number, r = 1) {
   return { x: x * r, y: y * r, z: z * r };
 }
 
+type GlobeLabels = {
+  origin: string;
+  cities: Record<string, string>;
+  aria: string;
+};
+
 type Route = {
   name: string;
   dest: LatLng;
@@ -55,7 +60,7 @@ type Route = {
   delay: number;
 };
 
-function buildRoutes(): Route[] {
+function buildRoutes(cities: Record<string, string>): Route[] {
   const o = toVec(tradeRoutes.origin);
   return tradeRoutes.destinations.map((d, i) => {
     const v = toVec(d);
@@ -69,22 +74,28 @@ function buildRoutes(): Route[] {
       path.push(toLatLng(slerp(o, v, t)));
       lift.push(1 + Math.sin(Math.PI * t) * height);
     }
-    return { name: d.name, dest: d, path, lift, delay: i * 0.55 };
+    return { name: cities[d.key] ?? d.key, dest: d, path, lift, delay: i * 0.55 };
   });
 }
 
-function buildDots() {
+function buildDots(count: number) {
   const dots: LatLng[] = [];
   const golden = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < DOTS; i++) {
-    const y = 1 - (i / (DOTS - 1)) * 2;
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (i / (count - 1)) * 2;
     const theta = golden * i;
     dots.push({ lat: Math.asin(y) / DEG, lng: ((theta / DEG) % 360) - 180 });
   }
   return dots;
 }
 
-export default function TradeGlobe({ className = "" }: { className?: string }) {
+export default function TradeGlobe({
+  className = "",
+  labels,
+}: {
+  className?: string;
+  labels: GlobeLabels;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -93,8 +104,12 @@ export default function TradeGlobe({ className = "" }: { className?: string }) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const dots = buildDots();
-    const routes = buildRoutes();
+    // Fewer dots on small or low-power devices
+    const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+    const lowPower = (navigator.hardwareConcurrency ?? 8) <= 4;
+    const dots = buildDots(small || lowPower ? 1100 : 1800);
+    const routes = buildRoutes(labels.cities);
+    const originName = labels.origin;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const font = getComputedStyle(document.body).fontFamily;
 
@@ -120,6 +135,8 @@ export default function TradeGlobe({ className = "" }: { className?: string }) {
       const centerLng = 62 + Math.sin(t * 0.12) * 38;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.direction = "ltr";
+      ctx.textAlign = "left";
       ctx.clearRect(0, 0, width, height);
 
       const R = Math.min(width, height) * 0.42;
@@ -224,7 +241,7 @@ export default function TradeGlobe({ className = "" }: { className?: string }) {
             ctx.fill();
             ctx.font = `600 ${Math.max(10, R * 0.04)}px ${font}`;
             ctx.fillStyle = `rgba(255,255,255,${(alpha * 0.85).toFixed(3)})`;
-            ctx.fillText(route.name.toUpperCase(), dx + 7, dy - 6);
+            ctx.fillText(route.name.toLocaleUpperCase(), dx + 7, dy - 6);
           }
         }
       }
@@ -250,14 +267,21 @@ export default function TradeGlobe({ className = "" }: { className?: string }) {
         ctx.fill();
         ctx.font = `700 ${Math.max(11, R * 0.046)}px ${font}`;
         ctx.fillStyle = "rgba(255,255,255,0.95)";
-        ctx.fillText(tradeRoutes.origin.name.toUpperCase(), ox + 10, oy + 4);
+        ctx.fillText(originName.toLocaleUpperCase(), ox + 10, oy + 4);
       }
     };
 
     const loop = (now: number) => {
-      if (visible) draw(now);
+      raf = 0;
+      if (!visible || document.hidden) return; // paused: restarted by the observers below
+      draw(now);
       raf = requestAnimationFrame(loop);
     };
+    const start_ = () => {
+      if (!reduceMotion && !raf && visible && !document.hidden) raf = requestAnimationFrame(loop);
+    };
+    const onVisibility = () => start_();
+    document.addEventListener("visibilitychange", onVisibility);
 
     resize();
     const ro = new ResizeObserver(() => {
@@ -268,28 +292,30 @@ export default function TradeGlobe({ className = "" }: { className?: string }) {
 
     const io = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
+      start_();
     });
     io.observe(canvas);
 
     if (reduceMotion) {
       draw(performance.now());
     } else {
-      raf = requestAnimationFrame(loop);
+      start_();
     }
 
     return () => {
       cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", onVisibility);
       ro.disconnect();
       io.disconnect();
     };
-  }, []);
+  }, [labels]);
 
   return (
     <canvas
       ref={canvasRef}
       className={className}
       role="img"
-      aria-label="Animated globe showing trade routes from China to destinations around the world"
+      aria-label={labels.aria}
     />
   );
 }

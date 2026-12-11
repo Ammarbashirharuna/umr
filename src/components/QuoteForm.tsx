@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { productCategories, services, siteConfig } from "@/lib/site";
+import Arrow from "@/components/Arrow";
+import type { Dictionary } from "@/i18n/dictionaries/en";
+import { fmt } from "@/i18n/config";
+import { siteConfig } from "@/lib/site";
 import { mailtoLink, whatsappLink } from "@/lib/contact";
 
 /**
@@ -13,92 +16,149 @@ import { mailtoLink, whatsappLink } from "@/lib/contact";
  * connect a service such as Formspree, Resend or a Server Action later.
  */
 
-const inputClass =
-  "w-full rounded-xl border border-brand-white/15 bg-brand-black/60 px-4 py-3.5 text-sm text-brand-white placeholder:text-brand-white/30 transition focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/30";
+type Option = { value: string; label: string };
 
-const labelClass = "mb-2 block text-xs font-semibold uppercase tracking-widest text-brand-white/60";
+type Props = {
+  t: Dictionary["form"];
+  languageName: string;
+  serviceOptions: Option[];
+  categoryOptions: Option[];
+};
 
-type Status = "idle" | "sent";
+// 16px+ text on phones stops iOS Safari from zooming in when a field is tapped
+const inputBase =
+  "w-full rounded-xl border bg-brand-black/60 px-4 py-3.5 text-base text-brand-white placeholder:text-brand-white/45 transition focus:outline-none focus:ring-2 sm:text-[15px]";
+const inputOk = "border-brand-white/15 focus:border-brand-green focus:ring-brand-green/30";
+const inputErr = "border-red-400/80 focus:border-red-400 focus:ring-red-400/30";
+const labelClass = "mb-2 block text-xs font-semibold uppercase tracking-widest text-brand-white/70";
 
-export default function QuoteForm() {
+const REQUIRED = ["name", "email", "country", "details"] as const;
+type FieldName = (typeof REQUIRED)[number];
+
+export default function QuoteForm({ t, languageName, serviceOptions, categoryOptions }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
-  const [status, setStatus] = useState<Status>("idle");
   const serviceRef = useRef<HTMLSelectElement>(null);
+  const [sent, setSent] = useState(false);
+  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const hasWhatsApp = Boolean(siteConfig.whatsapp);
 
   // Preselect a service when arriving from /contact?service=...
   useEffect(() => {
     const s = new URLSearchParams(window.location.search).get("service");
-    if (s && serviceRef.current && services.some((x) => x.slug === s)) {
+    if (s && serviceRef.current && serviceOptions.some((x) => x.value === s)) {
       serviceRef.current.value = s;
     }
-  }, []);
+  }, [serviceOptions]);
+
+  function validateField(el: HTMLInputElement | HTMLTextAreaElement): string | undefined {
+    if (el.validity.valueMissing || !el.value.trim()) return t.errors.required;
+    if (el.validity.typeMismatch) return t.errors.email;
+    return undefined;
+  }
+
+  function onBlur(e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    const name = e.target.name as FieldName;
+    if (!REQUIRED.includes(name)) return;
+    setErrors((prev) => ({ ...prev, [name]: validateField(e.target) }));
+  }
+
+  function validateAll(): boolean {
+    const form = formRef.current;
+    if (!form) return false;
+    const next: Partial<Record<FieldName, string>> = {};
+    let first: HTMLElement | null = null;
+    for (const name of REQUIRED) {
+      const el = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+      if (!el) continue;
+      const error = validateField(el);
+      if (error) {
+        next[name] = error;
+        first ??= el;
+      }
+    }
+    setErrors(next);
+    first?.focus();
+    return !first;
+  }
 
   function buildMessage(form: HTMLFormElement) {
     const data = new FormData(form);
     const get = (k: string) => String(data.get(k) ?? "").trim();
-    const serviceTitle = services.find((s) => s.slug === get("service"))?.title ?? get("service");
+    const label = (opts: Option[], v: string) => opts.find((o) => o.value === v)?.label ?? v;
+    const line = (title: string, value: string) => (value ? `${title}: ${value}` : null);
 
-    const optional = (key: string, label: string) => (get(key) ? `${label}: ${get(key)}` : null);
     const lines = [
-      `Name: ${get("name")}`,
-      optional("company", "Company"),
-      `Email: ${get("email")}`,
-      optional("phone", "Phone / WhatsApp"),
-      `Destination country: ${get("country")}`,
+      `${t.message.language}: ${languageName}`,
       "",
-      `Service needed: ${serviceTitle}`,
-      `Product category: ${get("category")}`,
-      optional("quantity", "Quantity"),
-      `Preferred shipping: ${get("shipping")}`,
+      line(t.name, get("name")),
+      line(t.company, get("company")),
+      line(t.email, get("email")),
+      line(t.phone, get("phone")),
+      line(t.country, get("country")),
       "",
-      "Details:",
+      line(t.service, label(serviceOptions, get("service"))),
+      line(t.category, label(categoryOptions, get("category"))),
+      line(t.quantity, get("quantity")),
+      line(t.shipping, get("shipping")),
+      "",
+      `${t.message.details}:`,
       get("details"),
     ].filter((l): l is string => l !== null);
 
     return {
-      subject: `Quote request: ${get("category")} (${get("name")})`,
+      subject: fmt(t.subject, { category: label(categoryOptions, get("category")), name: get("name") }),
       body: lines.join("\n"),
     };
   }
 
   function send(channel: "email" | "whatsapp") {
     const form = formRef.current;
-    if (!form) return;
-    if (!form.reportValidity()) return;
+    if (!form || !validateAll()) return;
     const { subject, body } = buildMessage(form);
-    const href =
-      channel === "whatsapp" ? whatsappLink(`${subject}\n\n${body}`) : mailtoLink(subject, body);
+    const href = channel === "whatsapp" ? whatsappLink(`${subject}\n\n${body}`) : mailtoLink(subject, body);
     if (!href) return;
-    if (channel === "whatsapp") {
-      window.open(href, "_blank", "noopener,noreferrer");
-    } else {
-      window.location.href = href;
-    }
-    setStatus("sent");
+    if (channel === "whatsapp") window.open(href, "_blank", "noopener,noreferrer");
+    else window.location.href = href;
+    setSent(true);
   }
 
-  if (status === "sent") {
+  const field = (name: FieldName) => ({
+    name,
+    id: name,
+    required: true,
+    "aria-required": true,
+    "aria-invalid": errors[name] ? true : undefined,
+    "aria-describedby": errors[name] ? `${name}-error` : undefined,
+    onBlur,
+    className: `${inputBase} ${errors[name] ? inputErr : inputOk}`,
+  });
+
+  const errorText = (name: FieldName) =>
+    errors[name] ? (
+      <p id={`${name}-error`} className="mt-2 flex items-center gap-1.5 text-sm text-red-300" role="alert">
+        <span aria-hidden="true">!</span> {errors[name]}
+      </p>
+    ) : null;
+
+  if (sent) {
     return (
-      <div className="flex min-h-[520px] flex-col items-center justify-center rounded-3xl border border-brand-green/40 bg-brand-panel p-10 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-green text-3xl text-brand-black">
+      <div className="flex min-h-[480px] flex-col items-center justify-center rounded-3xl border border-brand-green/40 bg-brand-panel p-8 text-center sm:p-10" role="status">
+        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-green text-3xl text-brand-black" aria-hidden="true">
           ✓
         </span>
-        <h3 className="mt-8 text-2xl font-bold tracking-tight">Almost done!</h3>
-        <p className="mt-4 max-w-md text-sm leading-relaxed text-brand-white/65">
-          Your request has been written out in a new message. Just press <strong>send</strong>{" "}
-          and we&apos;ll get back to you as soon as possible. If nothing opened, email us directly at{" "}
-          <a href={`mailto:${siteConfig.email}`} className="font-semibold text-brand-green underline-offset-4 hover:underline">
+        <h3 className="mt-8 text-2xl font-bold tracking-tight">{t.successTitle}</h3>
+        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-brand-white/75">
+          {t.successText}{" "}
+          <a href={`mailto:${siteConfig.email}`} dir="ltr" className="font-semibold text-brand-green underline-offset-4 hover:underline">
             {siteConfig.email}
           </a>
-          .
         </p>
         <button
           type="button"
-          onClick={() => setStatus("idle")}
-          className="mt-8 rounded-full border border-brand-white/20 px-6 py-3 text-sm font-semibold transition hover:border-brand-green hover:text-brand-green"
+          onClick={() => setSent(false)}
+          className="mt-8 min-h-12 rounded-full border border-brand-white/20 px-6 text-sm font-semibold transition hover:border-brand-green hover:text-brand-green"
         >
-          Back to the form
+          {t.back}
         </button>
       </div>
     );
@@ -107,70 +167,122 @@ export default function QuoteForm() {
   return (
     <form
       ref={formRef}
+      noValidate
       onSubmit={(e) => {
         e.preventDefault();
         send("email");
       }}
-      className="rounded-3xl border border-brand-white/10 bg-brand-panel p-6 sm:p-10"
+      className="rounded-3xl border border-brand-white/10 bg-brand-panel p-5 sm:p-8 lg:p-10"
     >
-      <div className="grid gap-5 sm:grid-cols-2">
+      <p className="mb-6 text-sm text-brand-white/60">{t.requiredHint}</p>
+
+      <div className="grid gap-5 md:grid-cols-2">
         <div>
-          <label htmlFor="name" className={labelClass}>Full name *</label>
-          <input id="name" name="name" required autoComplete="name" className={inputClass} placeholder="Your name" />
+          <label htmlFor="name" className={labelClass}>
+            {t.name} <span className="text-brand-green" aria-hidden="true">*</span>
+          </label>
+          <input {...field("name")} type="text" autoComplete="name" enterKeyHint="next" placeholder={t.namePh} />
+          {errorText("name")}
         </div>
         <div>
-          <label htmlFor="company" className={labelClass}>Company</label>
-          <input id="company" name="company" autoComplete="organization" className={inputClass} placeholder="Company name (optional)" />
+          <label htmlFor="company" className={labelClass}>{t.company}</label>
+          <input
+            id="company"
+            name="company"
+            type="text"
+            autoComplete="organization"
+            enterKeyHint="next"
+            className={`${inputBase} ${inputOk}`}
+            placeholder={t.companyPh}
+          />
         </div>
         <div>
-          <label htmlFor="email" className={labelClass}>Email *</label>
-          <input id="email" name="email" type="email" required autoComplete="email" className={inputClass} placeholder="you@company.com" />
+          <label htmlFor="email" className={labelClass}>
+            {t.email} <span className="text-brand-green" aria-hidden="true">*</span>
+          </label>
+          <input
+            {...field("email")}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="next"
+            dir="ltr"
+            placeholder={t.emailPh}
+          />
+          {errorText("email")}
         </div>
         <div>
-          <label htmlFor="phone" className={labelClass}>Phone / WhatsApp</label>
-          <input id="phone" name="phone" type="tel" autoComplete="tel" className={inputClass} placeholder="+234 ..." />
+          <label htmlFor="phone" className={labelClass}>{t.phone}</label>
+          <input
+            id="phone"
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            enterKeyHint="next"
+            dir="ltr"
+            className={`${inputBase} ${inputOk} rtl:text-right`}
+            placeholder={t.phonePh}
+          />
         </div>
         <div>
-          <label htmlFor="country" className={labelClass}>Destination country *</label>
-          <input id="country" name="country" required autoComplete="country-name" className={inputClass} placeholder="Where should we ship to?" />
+          <label htmlFor="country" className={labelClass}>
+            {t.country} <span className="text-brand-green" aria-hidden="true">*</span>
+          </label>
+          <input {...field("country")} type="text" autoComplete="country-name" enterKeyHint="next" placeholder={t.countryPh} />
+          {errorText("country")}
         </div>
         <div>
-          <label htmlFor="service" className={labelClass}>Service needed</label>
+          <label htmlFor="service" className={labelClass}>{t.service}</label>
           <select
+            ref={serviceRef}
             id="service"
             name="service"
-            ref={serviceRef}
-            defaultValue={services[0].slug}
-            className={inputClass}
+            defaultValue={serviceOptions[0]?.value}
+            className={`${inputBase} ${inputOk} select-chevron appearance-none pe-11`}
           >
-            {services.map((s) => (
-              <option key={s.slug} value={s.slug}>{s.title}</option>
+            {serviceOptions.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
             ))}
-            <option value="Full service (all of the above)">Full service (all of the above)</option>
+            <option value="full">{t.fullService}</option>
           </select>
         </div>
         <div>
-          <label htmlFor="category" className={labelClass}>Product category</label>
-          <select id="category" name="category" className={inputClass} defaultValue={productCategories[0].title}>
-            {productCategories.map((c) => (
-              <option key={c.title} value={c.title}>{c.title}</option>
+          <label htmlFor="category" className={labelClass}>{t.category}</label>
+          <select
+            id="category"
+            name="category"
+            defaultValue={categoryOptions[0]?.value}
+            className={`${inputBase} ${inputOk} select-chevron appearance-none pe-11`}
+          >
+            {categoryOptions.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
             ))}
-            <option value="Other">Other</option>
+            <option value={t.other}>{t.other}</option>
           </select>
         </div>
         <div>
-          <label htmlFor="quantity" className={labelClass}>Estimated quantity</label>
-          <input id="quantity" name="quantity" className={inputClass} placeholder="e.g. 500 units, 1 × 40ft container" />
+          <label htmlFor="quantity" className={labelClass}>{t.quantity}</label>
+          <input
+            id="quantity"
+            name="quantity"
+            type="text"
+            enterKeyHint="next"
+            className={`${inputBase} ${inputOk}`}
+            placeholder={t.quantityPh}
+          />
         </div>
       </div>
 
       <fieldset className="mt-6">
-        <legend className={labelClass}>Preferred shipping</legend>
+        <legend className={labelClass}>{t.shipping}</legend>
         <div className="flex flex-wrap gap-2">
-          {["Sea freight", "Air freight", "Not sure yet"].map((opt, i) => (
+          {[t.shippingOptions.sea, t.shippingOptions.air, t.shippingOptions.unsure].map((opt, i) => (
             <label key={opt} className="cursor-pointer">
               <input type="radio" name="shipping" value={opt} defaultChecked={i === 2} className="peer sr-only" />
-              <span className="block rounded-full border border-brand-white/15 px-5 py-2.5 text-sm text-brand-white/70 transition peer-checked:border-brand-green peer-checked:bg-brand-green peer-checked:font-semibold peer-checked:text-brand-black peer-focus-visible:ring-2 peer-focus-visible:ring-brand-green">
+              <span className="flex min-h-11 items-center rounded-full border border-brand-white/15 px-5 text-sm text-brand-white/75 transition peer-checked:border-brand-green peer-checked:bg-brand-green peer-checked:font-semibold peer-checked:text-brand-black peer-focus-visible:ring-2 peer-focus-visible:ring-brand-green peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-brand-panel">
                 {opt}
               </span>
             </label>
@@ -179,38 +291,32 @@ export default function QuoteForm() {
       </fieldset>
 
       <div className="mt-6">
-        <label htmlFor="details" className={labelClass}>Product details *</label>
-        <textarea
-          id="details"
-          name="details"
-          required
-          rows={5}
-          className={`${inputClass} resize-y`}
-          placeholder="Describe the product, specifications, target price, and any links or references."
-        />
+        <label htmlFor="details" className={labelClass}>
+          {t.details} <span className="text-brand-green" aria-hidden="true">*</span>
+        </label>
+        <textarea {...field("details")} rows={5} placeholder={t.detailsPh} />
+        {errorText("details")}
       </div>
 
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">
         <button
           type="submit"
-          className="group inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-brand-green px-8 py-4 text-sm font-semibold text-brand-black transition hover:bg-brand-white"
+          className="group inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full bg-brand-green px-8 text-base font-semibold text-brand-black transition hover:bg-brand-white active:scale-[0.99] sm:text-sm"
         >
-          Send quote request
-          <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+          {t.submit}
+          <Arrow />
         </button>
         {hasWhatsApp && (
           <button
             type="button"
             onClick={() => send("whatsapp")}
-            className="inline-flex flex-1 items-center justify-center rounded-full border border-brand-white/20 px-8 py-4 text-sm font-semibold transition hover:border-brand-green hover:text-brand-green"
+            className="inline-flex min-h-14 flex-1 items-center justify-center rounded-full border border-brand-white/20 px-8 text-base font-semibold transition hover:border-brand-green hover:text-brand-green sm:text-sm"
           >
-            Send via WhatsApp
+            {t.sendWhatsApp}
           </button>
         )}
       </div>
-      <p className="mt-4 text-xs text-brand-white/40">
-        Submitting opens your email app with your request filled in, ready to send.
-      </p>
+      <p className="mt-4 text-xs leading-relaxed text-brand-white/55">{t.note}</p>
     </form>
   );
 }
