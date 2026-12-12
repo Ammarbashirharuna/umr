@@ -89,6 +89,7 @@ export default async function ContactPage({ params }: LangParams) {
           <Reveal delay={100} className="lg:col-span-8">
             <QuoteForm
               t={t.form}
+              lang={lang}
               languageName={localeNames[lang]}
               serviceOptions={services.map((s) => ({ value: s.slug, label: t.services.items[s.slug].title }))}
               categoryOptions={productCategories.map((p) => ({ value: p.key, label: t.products.items[p.key].title }))}

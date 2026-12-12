@@ -10,16 +10,16 @@ import { mailtoLink, whatsappLink } from "@/lib/contact";
 /**
  * Request-a-quote form.
  *
- * There is no server/email backend yet, so on submit it opens the visitor's
- * email app (or WhatsApp, if a number is set in src/lib/site.ts) with the
- * enquiry already written out. To receive submissions directly instead,
- * connect a service such as Formspree, Resend or a Server Action later.
+ * Submits to /api/quote, which emails the request to the company inbox and
+ * sends the visitor a confirmation in their language (see src/app/api/quote).
+ * If sending fails, the visitor is offered a ready-written email instead.
  */
 
 type Option = { value: string; label: string };
 
 type Props = {
   t: Dictionary["form"];
+  lang: string;
   languageName: string;
   serviceOptions: Option[];
   categoryOptions: Option[];
@@ -35,15 +35,21 @@ const labelClass = "mb-2 block text-xs font-semibold uppercase tracking-widest t
 const REQUIRED = ["name", "email", "country", "details"] as const;
 type FieldName = (typeof REQUIRED)[number];
 
-export default function QuoteForm({ t, languageName, serviceOptions, categoryOptions }: Props) {
+type Status = "idle" | "sending" | "sent" | "error";
+
+export default function QuoteForm({ t, lang, languageName, serviceOptions, categoryOptions }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const serviceRef = useRef<HTMLSelectElement>(null);
-  const [sent, setSent] = useState(false);
+  const startedAt = useRef(0);
+  const [status, setStatus] = useState<Status>("idle");
+  const [reference, setReference] = useState("");
+  const [fallbackHref, setFallbackHref] = useState(`mailto:${siteConfig.email}`);
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const hasWhatsApp = Boolean(siteConfig.whatsapp);
 
   // Preselect a service when arriving from /contact?service=...
   useEffect(() => {
+    startedAt.current = Date.now();
     const s = new URLSearchParams(window.location.search).get("service");
     if (s && serviceRef.current && serviceOptions.some((x) => x.value === s)) {
       serviceRef.current.value = s;
@@ -84,7 +90,8 @@ export default function QuoteForm({ t, languageName, serviceOptions, categoryOpt
   function buildMessage(form: HTMLFormElement) {
     const data = new FormData(form);
     const get = (k: string) => String(data.get(k) ?? "").trim();
-    const label = (opts: Option[], v: string) => opts.find((o) => o.value === v)?.label ?? v;
+    const label = (opts: Option[], v: string) =>
+      v === "other" ? t.other : v === "full" ? t.fullService : (opts.find((o) => o.value === v)?.label ?? v);
     const line = (title: string, value: string) => (value ? `${title}: ${value}` : null);
 
     const lines = [
@@ -99,7 +106,7 @@ export default function QuoteForm({ t, languageName, serviceOptions, categoryOpt
       line(t.service, label(serviceOptions, get("service"))),
       line(t.category, label(categoryOptions, get("category"))),
       line(t.quantity, get("quantity")),
-      line(t.shipping, get("shipping")),
+      line(t.shipping, t.shippingOptions[get("shipping") as keyof typeof t.shippingOptions] ?? get("shipping")),
       "",
       `${t.message.details}:`,
       get("details"),
@@ -111,15 +118,35 @@ export default function QuoteForm({ t, languageName, serviceOptions, categoryOpt
     };
   }
 
-  function send(channel: "email" | "whatsapp") {
+  function sendWhatsApp() {
     const form = formRef.current;
     if (!form || !validateAll()) return;
     const { subject, body } = buildMessage(form);
-    const href = channel === "whatsapp" ? whatsappLink(`${subject}\n\n${body}`) : mailtoLink(subject, body);
-    if (!href) return;
-    if (channel === "whatsapp") window.open(href, "_blank", "noopener,noreferrer");
-    else window.location.href = href;
-    setSent(true);
+    const href = whatsappLink(`${subject}\n\n${body}`);
+    if (href) window.open(href, "_blank", "noopener,noreferrer");
+  }
+
+  async function submit() {
+    const form = formRef.current;
+    if (!form || status === "sending" || !validateAll()) return;
+    const data = Object.fromEntries(new FormData(form).entries());
+    const { subject, body } = buildMessage(form);
+    setFallbackHref(mailtoLink(subject, body));
+    setStatus("sending");
+    try {
+      const res = await fetch("/api/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...data, lang, elapsed: Date.now() - startedAt.current }),
+      });
+      const result = (await res.json().catch(() => ({}))) as { ok?: boolean; reference?: string };
+      if (!res.ok || !result.ok) throw new Error(String(res.status));
+      setReference(result.reference ?? "");
+      setStatus("sent");
+      form.reset();
+    } catch {
+      setStatus("error");
+    }
   }
 
   const field = (name: FieldName) => ({
@@ -140,22 +167,25 @@ export default function QuoteForm({ t, languageName, serviceOptions, categoryOpt
       </p>
     ) : null;
 
-  if (sent) {
+  if (status === "sent") {
     return (
-      <div className="flex min-h-[480px] flex-col items-center justify-center rounded-3xl border border-brand-green/40 bg-brand-panel p-8 text-center sm:p-10" role="status">
+      <div className="flex min-h-[480px] flex-col items-center justify-center rounded-3xl border border-brand-green/40 bg-brand-panel p-8 text-center sm:p-10" role="status" aria-live="polite">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-green text-3xl text-brand-black" aria-hidden="true">
           ✓
         </span>
         <h3 className="mt-8 text-2xl font-bold tracking-tight">{t.successTitle}</h3>
-        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-brand-white/75">
-          {t.successText}{" "}
-          <a href={`mailto:${siteConfig.email}`} dir="ltr" className="font-semibold text-brand-green underline-offset-4 hover:underline">
-            {siteConfig.email}
-          </a>
-        </p>
+        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-brand-white/75">{t.successText}</p>
+        {reference && (
+          <p className="mt-6 rounded-xl bg-brand-black/60 px-4 py-2.5 text-sm text-brand-white/70">
+            {t.reference}:{" "}
+            <span dir="ltr" className="font-semibold text-brand-green">
+              {reference}
+            </span>
+          </p>
+        )}
         <button
           type="button"
-          onClick={() => setSent(false)}
+          onClick={() => setStatus("idle")}
           className="mt-8 min-h-12 rounded-full border border-brand-white/20 px-6 text-sm font-semibold transition hover:border-brand-green hover:text-brand-green"
         >
           {t.back}
@@ -170,11 +200,18 @@ export default function QuoteForm({ t, languageName, serviceOptions, categoryOpt
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        send("email");
+        void submit();
       }}
-      className="rounded-3xl border border-brand-white/10 bg-brand-panel p-5 sm:p-8 lg:p-10"
+      aria-busy={status === "sending"}
+      className="relative rounded-3xl border border-brand-white/10 bg-brand-panel p-5 sm:p-8 lg:p-10"
     >
       <p className="mb-6 text-sm text-brand-white/60">{t.requiredHint}</p>
+
+      {/* Spam trap: invisible to people, tempting to bots */}
+      <div aria-hidden="true" className="absolute -start-[9999px] h-px w-px overflow-hidden">
+        <label htmlFor="website">Website</label>
+        <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
+      </div>
 
       <div className="grid gap-5 md:grid-cols-2">
         <div>
@@ -260,7 +297,7 @@ export default function QuoteForm({ t, languageName, serviceOptions, categoryOpt
             {categoryOptions.map((o) => (
               <option key={o.value} value={o.value}>{o.label}</option>
             ))}
-            <option value={t.other}>{t.other}</option>
+            <option value="other">{t.other}</option>
           </select>
         </div>
         <div>
@@ -279,11 +316,11 @@ export default function QuoteForm({ t, languageName, serviceOptions, categoryOpt
       <fieldset className="mt-6">
         <legend className={labelClass}>{t.shipping}</legend>
         <div className="flex flex-wrap gap-2">
-          {[t.shippingOptions.sea, t.shippingOptions.air, t.shippingOptions.unsure].map((opt, i) => (
-            <label key={opt} className="cursor-pointer">
-              <input type="radio" name="shipping" value={opt} defaultChecked={i === 2} className="peer sr-only" />
+          {(["sea", "air", "unsure"] as const).map((key) => (
+            <label key={key} className="cursor-pointer">
+              <input type="radio" name="shipping" value={key} defaultChecked={key === "unsure"} className="peer sr-only" />
               <span className="flex min-h-11 items-center rounded-full border border-brand-white/15 px-5 text-sm text-brand-white/75 transition peer-checked:border-brand-green peer-checked:bg-brand-green peer-checked:font-semibold peer-checked:text-brand-black peer-focus-visible:ring-2 peer-focus-visible:ring-brand-green peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-brand-panel">
-                {opt}
+                {t.shippingOptions[key]}
               </span>
             </label>
           ))}
@@ -301,22 +338,40 @@ export default function QuoteForm({ t, languageName, serviceOptions, categoryOpt
       <div className="mt-8 flex flex-col gap-3 sm:flex-row">
         <button
           type="submit"
-          className="group inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full bg-brand-green px-8 text-base font-semibold text-brand-black transition hover:bg-brand-white active:scale-[0.99] sm:text-sm"
+          disabled={status === "sending"}
+          className="group inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full bg-brand-green px-8 text-base font-semibold text-brand-black transition hover:bg-brand-white active:scale-[0.99] disabled:cursor-wait disabled:opacity-80 disabled:hover:bg-brand-green sm:text-sm"
         >
-          {t.submit}
-          <Arrow />
+          {status === "sending" ? (
+            <>
+              <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-brand-black/30 border-t-brand-black" />
+              {t.sending}
+            </>
+          ) : (
+            <>
+              {t.submit}
+              <Arrow />
+            </>
+          )}
         </button>
         {hasWhatsApp && (
           <button
             type="button"
-            onClick={() => send("whatsapp")}
+            onClick={sendWhatsApp}
             className="inline-flex min-h-14 flex-1 items-center justify-center rounded-full border border-brand-white/20 px-8 text-base font-semibold transition hover:border-brand-green hover:text-brand-green sm:text-sm"
           >
             {t.sendWhatsApp}
           </button>
         )}
       </div>
-      <p className="mt-4 text-xs leading-relaxed text-brand-white/55">{t.note}</p>
+      {status === "error" && (
+        <p role="alert" className="mt-5 rounded-2xl border border-red-400/40 bg-red-500/10 px-4 py-3.5 text-sm leading-relaxed text-red-200">
+          {t.error}{" "}
+          <a href={fallbackHref} dir="ltr" className="font-semibold text-brand-white underline underline-offset-4">
+            {siteConfig.email}
+          </a>
+        </p>
+      )}
+      <p className="mt-4 text-xs leading-relaxed text-brand-white/55">{fmt(t.note, { email: siteConfig.email })}</p>
     </form>
   );
 }

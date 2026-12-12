@@ -46,11 +46,24 @@ When `whatsapp` is set, a floating WhatsApp button, a "Chat on WhatsApp" button 
 | 404                | `src/app/[lang]/not-found.tsx`       |
 | language redirect  | `src/proxy.ts`                       |
 
-## Quote form
+## Quote form (emails)
 
-`src/components/QuoteForm.tsx` currently opens the visitor's email app (or WhatsApp) with the
-enquiry pre-filled, so it works with no backend. To receive submissions straight to your inbox,
-connect a service such as Formspree or Resend later.
+When someone submits the form on `/[lang]/contact`, `src/app/api/quote/route.ts`:
+
+1. checks the details and filters out spam (hidden trap field, minimum time on page, rate limit),
+2. emails a branded summary to **info@umrglobalventures.com** (press *Reply* to answer the customer),
+3. emails the customer a confirmation in their language, with a reference number like `UMR-20261212-AB12`.
+
+Email designs: `src/lib/email/templates.ts`. Confirmation wording: the `email` section of each file in `src/i18n/dictionaries/`.
+
+Sending uses [Resend](https://resend.com) (free plan: 3,000 emails/month). Setup:
+
+1. Create a Resend account → **Domains → Add domain** → `umrglobalventures.com` → **Sign in to Cloudflare** to add the DNS records automatically (they go on `send.` and `resend._domainkey`, so your Zoho mail is not affected).
+2. **API Keys → Create** (sending access) and copy the key.
+3. Vercel → Project → **Settings → Environment Variables**: add `RESEND_API_KEY` (Production + Preview), then **redeploy**.
+
+Without the key, the form shows a friendly message offering a pre-written email instead, so the site never breaks.
+See `.env.example` for optional settings.
 
 ## Brand assets
 
