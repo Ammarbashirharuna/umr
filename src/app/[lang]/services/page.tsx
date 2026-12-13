@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BreadcrumbSchema } from "@/components/StructuredData";
 import Link from "next/link";
 import Arrow from "@/components/Arrow";
 import Icon from "@/components/Icon";
@@ -26,6 +27,7 @@ export default async function ServicesPage({ params }: LangParams) {
 
   return (
     <>
+      <BreadcrumbSchema lang={lang} homeLabel={t.common.home} name={t.servicesPage.crumb} path="/services" />
       <PageHero
         lang={lang}
         homeLabel={t.common.home}

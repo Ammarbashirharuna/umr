@@ -50,7 +50,7 @@ export default function Hero({ lang, t }: { lang: Locale; t: Dictionary }) {
             </p>
 
             <h1 className="animate-fade-up delay-1 mt-7 text-[clamp(2.1rem,0.95rem+5.6vw,3.9rem)] font-extrabold leading-[1.06] tracking-tight sm:mt-8 lg:text-[min(5vw,4.5rem)] xl:text-[min(5vw,4.25rem)]">
-              <span className="block">{h.line1}</span>
+              <span className="block">{h.line1}</span>{" "}
               <span className="block text-brand-green">
                 {h.line2Lead}{" "}
                 <span className="relative inline-block whitespace-nowrap">

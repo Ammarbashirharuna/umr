@@ -7,6 +7,7 @@ import "../globals.css";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import WhatsAppButton from "@/components/WhatsAppButton";
+import { OrganizationSchema } from "@/components/StructuredData";
 import { htmlLang, localeDirection, locales, localeShort, localeNames } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
 import { getLang, pageMetadata, type LangParams } from "@/i18n/server";
@@ -26,6 +27,10 @@ export async function generateMetadata({ params }: LangParams): Promise<Metadata
     openGraph: {
       ...pageMetadata(lang, "/", t.meta.title, t.meta.description).openGraph,
     },
+    // Optional: Google Search Console "HTML tag" verification code (Vercel env var)
+    ...(process.env.GOOGLE_SITE_VERIFICATION
+      ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
+      : {}),
   };
 }
 
@@ -46,6 +51,7 @@ export default async function RootLayout({
   return (
     <html lang={htmlLang[lang]} dir={localeDirection[lang]}>
       <body suppressHydrationWarning className="antialiased">
+        <OrganizationSchema lang={lang} t={t} />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-brand-green focus:px-5 focus:py-3 focus:text-sm focus:font-semibold focus:text-brand-black"

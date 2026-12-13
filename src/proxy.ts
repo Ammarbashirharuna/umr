@@ -49,6 +49,6 @@ export const config = {
   // Skip Next.js internals, files with an extension (images, fonts…),
   // and the generated icon / share image / robots / sitemap routes.
   matcher: [
-    "/((?!_next|api|icon|apple-icon|opengraph-image|robots.txt|sitemap.xml|.*\\..*).*)",
+    "/((?!_next|api|icon|apple-icon|robots.txt|sitemap.xml|.*\\..*).*)",
   ],
 };

@@ -8,6 +8,7 @@ import Products from "@/components/Products";
 import WhyUs from "@/components/WhyUs";
 import Faq from "@/components/Faq";
 import CtaBand from "@/components/CtaBand";
+import { FaqSchema } from "@/components/StructuredData";
 import { getDictionary } from "@/i18n/dictionaries";
 import { getLang, pageMetadata, type LangParams } from "@/i18n/server";
 
@@ -26,6 +27,7 @@ export default async function Home({ params }: LangParams) {
 
   return (
     <>
+      <FaqSchema lang={lang} t={t} />
       <Hero lang={lang} t={t} />
       <Marquee t={t} />
       <About lang={lang} t={t} />

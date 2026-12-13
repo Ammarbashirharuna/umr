@@ -15,7 +15,7 @@ export const siteConfig = {
    */
   whatsapp: "",
   /** Used for SEO and social sharing. Change to your real domain. */
-  url: "https://umrglobalventures.com",
+  url: "https://www.umrglobalventures.com",
   year: new Date().getFullYear(),
 };
 

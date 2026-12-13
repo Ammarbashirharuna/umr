@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BreadcrumbSchema } from "@/components/StructuredData";
 import Icon from "@/components/Icon";
 import PageHero from "@/components/PageHero";
 import Process from "@/components/Process";
@@ -23,6 +24,7 @@ export default async function AboutPage({ params }: LangParams) {
 
   return (
     <>
+      <BreadcrumbSchema lang={lang} homeLabel={t.common.home} name={t.aboutPage.crumb} path="/about" />
       <PageHero
         lang={lang}
         homeLabel={t.common.home}

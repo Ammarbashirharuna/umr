@@ -65,10 +65,21 @@ Sending uses [Resend](https://resend.com) (free plan: 3,000 emails/month). Setup
 Without the key, the form shows a friendly message offering a pre-written email instead, so the site never breaks.
 See `.env.example` for optional settings.
 
+## SEO
+
+- Every page has a translated title/description, a canonical URL on `https://www.umrglobalventures.com`,
+  hreflang links for all 5 languages, and the share image `public/og-image.jpg` (1200×630).
+- Structured data for Google (`src/components/StructuredData.tsx`): Organization + services, WebSite,
+  FAQ, and breadcrumbs.
+- `sitemap.xml` (all pages × 5 languages) and `robots.txt` are generated automatically.
+- Add your social media links to `sameAs` in `src/lib/seo.ts` once they exist.
+- Google Search Console: verify the domain with a DNS TXT record in Cloudflare, then submit
+  `https://www.umrglobalventures.com/sitemap.xml`. (Alternative: set `GOOGLE_SITE_VERIFICATION` in Vercel.)
+
 ## Brand assets
 
 - `public/umr-logo.png`: cropped transparent logo used in the header and footer
 - `public/logo.png`: original square logo
-- `src/app/icon.png`, `apple-icon.png`, `opengraph-image.png`: favicon and social share image
+- `src/app/icon.png`, `apple-icon.png`: favicon · `public/og-image.jpg`: social share image
 - Fonts are self-hosted through npm (`@fontsource-variable/montserrat` and `@fontsource-variable/noto-kufi-arabic`);
   Chinese uses the visitor's built-in system fonts.

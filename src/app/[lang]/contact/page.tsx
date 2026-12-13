@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BreadcrumbSchema, FaqSchema } from "@/components/StructuredData";
 import Icon from "@/components/Icon";
 import PageHero from "@/components/PageHero";
 import QuoteForm from "@/components/QuoteForm";
@@ -33,6 +34,8 @@ export default async function ContactPage({ params }: LangParams) {
 
   return (
     <>
+      <BreadcrumbSchema lang={lang} homeLabel={t.common.home} name={t.contactPage.crumb} path="/contact" />
+      <FaqSchema lang={lang} t={t} />
       <PageHero
         lang={lang}
         homeLabel={t.common.home}

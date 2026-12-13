@@ -2,6 +2,7 @@ import "server-only";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { hasLocale, locales, localeRegion, type Locale } from "@/i18n/config";
+import { seo } from "@/lib/seo";
 import { siteConfig } from "@/lib/site";
 
 export type LangParams = { params: Promise<{ lang: string }> };
@@ -37,7 +38,13 @@ export function pageMetadata(
       url: `/${lang}${suffix}`,
       ...(title ? { title } : {}),
       description,
+      images: [{ ...seo.ogImage, alt: siteConfig.name }],
     },
-    twitter: { card: "summary_large_image", ...(title ? { title } : {}), description },
+    twitter: {
+      card: "summary_large_image",
+      ...(title ? { title } : {}),
+      description,
+      images: [seo.ogImage.url],
+    },
   };
 }
